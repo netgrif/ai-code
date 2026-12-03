@@ -39,7 +39,8 @@ the local instance and need user approval first.
 2. **Project:** standard Maven layout, Java 21. Add the engine as a dependency
    with `provided` scope (the engine itself must not be packaged), at the
    version of the engine image in `docker-compose.yaml` (the current
-   reference is 7.0.3). Import the Spring Boot BOM matching that engine version.
+   reference is 7.1.1, built on Spring Boot 4.1.2). Import the Spring Boot BOM
+   matching that engine version.
    Fill in `name`, `description`, `groupId`, `artifactId` and `version`: the
    packaging plugin copies them into the jar manifest.
    Working reference: https://platform.netgrif.cloud/ecosystem/modules/custom-module

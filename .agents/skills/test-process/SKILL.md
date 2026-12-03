@@ -5,7 +5,7 @@ compatibility: Requires the petriflow-mcp MCP server (http://localhost:3000/mcp)
 metadata:
   tested: false
   mcp-server: petriflow-mcp, engine-mcp
-  version: 0.3.0
+  version: 0.4.0
 ---
 
 # Test Petriflow Process
@@ -19,8 +19,10 @@ the XML by eye.
 **Approval rule:** any tool call that changes the local NAE (deploy, create
 case, execute task, create or delete users, assign roles, delete cases) needs
 user approval before it runs. Read-only calls (`list_versions`, `validate_process`, `list_processes`,
-`list_tasks_of_case`)
-don't. For file edits see Stage 1, step 6. `deploy_process` with
+`list_tasks_of_case`, `get_process`, `get_case`, `get_task`, `get_user`, `whoami`,
+`list_process_roles`, `list_global_roles`) don't. The one role assignment without
+approval is the "Admin roles" step from `AGENTS.md`. For file edits see Stage 1,
+step 6. `deploy_process` with
 `replaceExisting` also deletes the cases and tasks of the replaced process (see
 Redeploying while iterating).
 
@@ -32,8 +34,8 @@ Redeploying while iterating).
    if resources aren't provided, call `list_versions`. Versions follow semver.
    Use the latest, unless the user or project pins another.
 3. Call `validate_process` with that version, the raw XML and `app_name` (the
-   application folder name; check the tool schema for exact verbatim parameter
-   names). Petriflow MCP requires the process id to be `<app_name>/<process_name>`
+   application folder name; in Petriflow MCP 1.1.2 the parameter is `appId`;
+   check the tool schema for exact verbatim parameter names). Petriflow MCP requires the process id to be `<app_name>/<process_name>`
    when `app_name` is set.
 4. For every returned issue: quote it, locate the element in the XML, and
    propose a concrete fix as a diff. Group related issues.
@@ -58,8 +60,9 @@ so and stop. Do not fake results. Suggest running `docker compose up -d` in the 
    each step. If the process isn't understood well enough to predict outcomes,
    stop and ask instead of guessing inputs. If the process has role permissions
    or user-bound fields, read `references/role-scenarios.md` first and add role
-   scenarios: every step then runs as an impersonated test user, because a
-   token-less call is the system user and proves nothing about permissions.
+   scenarios: every permission step then runs as a logged-in test user over the
+   REST API, because the engine MCP does not enforce role permissions (not even
+   with an impersonation token) and a token-less call is the system user.
 2. Call `list_processes` to see which process ids and versions are deployed.
    Present to the user, in one message: the processes to deploy, for each
    whether it is a new deploy or a replacement (the replaced id and version, and
@@ -137,7 +140,10 @@ XML.
 | Deploy / create case / run task  | `deploy_process`, `create_case`, `execute_task`                   | yes, once per presented scenario                                     |
 | Redeploy the same version        | `deploy_process` with `replaceExisting: true`                     | covered by that approval; deletes the process's cases and tasks      |
 | Inspect case tasks               | `list_tasks_of_case`                                              | no                                                                   |
-| Test users and roles             | `create_user`, `assign_role`, `get_user`, `get_process`, `whoami` | yes, once per presented scenario; see `references/role-scenarios.md` |
+| Role ids (`stringId`)            | `list_process_roles`, `list_global_roles`                         | no                                                                   |
+| Test users and roles             | `create_user`, `assign_role`, `get_user`, `whoami`                | yes, once per presented scenario; see `references/role-scenarios.md` |
+| Permission checks                | REST as the test user: `/api/auth/login`, `/api/task/assign/{id}` | covered by that approval; see `references/role-scenarios.md`         |
+| Roles of `admin` at the end      | `get_user`, `assign_role`                                         | no; "Admin roles" in `AGENTS.md`                                     |
 | Clean up after the scenario      | `delete_case`, `delete_user`                                      | covered by that approval; only what the scenario created             |
 
 ## Report
@@ -146,7 +152,8 @@ End with: Petriflow version used; validation issues → fixes → final state;
 deployed process ids and versions (new or replaced, and the cases a
 replacement deleted); case id; per-step table (task, input, expected, actual,
 pass/fail); for role scenarios the matrix (user × action → expected, observed,
-verdict); the cleanup result; suggested process changes for any mismatch. If the
+verdict); the cleanup result; whether the roles of `admin` were assigned or left
+unchanged ("Admin roles" in `AGENTS.md`); suggested process changes for any mismatch. If the
 process stays deployed, finish with the "Try it now" block from "Hand-off to the
 user" in `AGENTS.md`.
 
@@ -174,8 +181,16 @@ user" in `AGENTS.md`.
   builder since you read it.
 - Running a role-protected process only token-less (as system) and calling the
   permissions fine.
-- Drawing a permission conclusion from a call without an impersonation token.
+- Drawing a permission conclusion from any engine MCP call, with or without an
+  impersonation token, instead of from REST calls of a logged-in user.
+- Reusing a test username after `delete_user` (its group stays, creation fails).
+- Leaving the `Import filters` / `Export filters` cases of deleted test users.
 - Reusing role ids from before a redeploy.
+- Calling `assign_role` with an `importId` or the output of `get_process` instead
+  of the `stringId` from `list_process_roles` / `list_global_roles`.
+- `assign_role` without the roles the user already has (it replaces the whole set).
+- Assigning roles to `admin` after every replacement of a process, or when
+  `admin` already has all of them, or not at all at the end of the implementation.
 - Retrying and adjusting a role scenario until it matches the expectation.
 - Leaving test cases or test users behind, or deleting ones you did not create.
 - Writing impersonation tokens into files, the report or chat output.

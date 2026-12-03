@@ -104,8 +104,8 @@ tool.
 
 | Part                                                                 | What it does                                                                                                              | Where                                                                                    |
 |----------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------|
-| **Application Engine** (`netgrif/application-engine-with-mcp:7.0.3`) | The backend: interprets Petriflow, REST API, and the engine MCP the assistant deploys and tests with, at `localhost:8080` | [`docker-compose.yaml`](docker-compose.yaml)                                             |
-| **Frontend** (`netgrif/application-engine-frontend:7.0.3`)           | The portal your users work in, at `localhost:4200`                                                                        | [`docker-compose.yaml`](docker-compose.yaml)                                             |
+| **Application Engine** (`netgrif/application-engine-with-mcp:7.1.1`) | The backend: interprets Petriflow, REST API, and the engine MCP the assistant deploys and tests with, at `localhost:8080` | [`docker-compose.yaml`](docker-compose.yaml)                                             |
+| **Frontend** (`netgrif/application-engine-frontend:7.1.1`)           | The portal your users work in, at `localhost:4200`                                                                        | [`docker-compose.yaml`](docker-compose.yaml)                                             |
 | **Builder** (`netgrif/application-builder:2.1.1-local`)              | A visual editor for the process files in `processes/`, at `localhost:4300`                                                | [`docker-compose.yaml`](docker-compose.yaml)                                             |
 | **Petriflow MCP** (`netgrif/petriflow-mcp:1.1.2`)                    | Petriflow knowledge and validation for the assistant, at `localhost:3000`                                                 | [`docker-compose.yaml`](docker-compose.yaml)                                             |
 | **MongoDB, Elasticsearch, Redis**                                    | Data, search and cache                                                                                                    | [`docker-compose.yaml`](docker-compose.yaml)                                             |
@@ -122,12 +122,12 @@ machine or server: Java runs inside the engine image, the databases in their own
 
 | Container           | Image                                       | Inside                                                                  | Port                         |
 |---------------------|---------------------------------------------|-------------------------------------------------------------------------|------------------------------|
-| `engine`            | `netgrif/application-engine-with-mcp:7.0.3` | Java 21 (Eclipse Temurin JRE), Spring Boot 4.1, Application Engine 7.0.3 | 8080                         |
-| `frontend`          | `netgrif/application-engine-frontend:7.0.3` | The portal: Netgrif Components 7.0.3 (Angular 17.3)                     | 4200                         |
+| `engine`            | `netgrif/application-engine-with-mcp:7.1.1` | Java 21 (Eclipse Temurin JRE), Spring Boot 4.1, Application Engine 7.1.1 | 8080                         |
+| `frontend`          | `netgrif/application-engine-frontend:7.1.1` | The portal: Netgrif Components (Angular 17.3)                           | 4200                         |
 | `builder`           | `netgrif/application-builder:2.1.1-local`   | The visual process editor (Angular 17.3)                                | 4300 (this machine only)     |
 | `petriflow-mcp`     | `netgrif/petriflow-mcp:1.1.2`               | Petriflow knowledge and validation for the AI assistant                 | 3000                         |
-| `nae-mongodb`       | `mongo:8.0.3`                               | MongoDB, single-node replica set `rs0`; limit 2 CPUs, 2 GB RAM          | 27017                        |
-| `nae-elasticsearch` | `elasticsearch:8.19.15`                     | Elasticsearch, single node, security off; limit 1.5 CPUs, 1.5 GB RAM     | 9200, 9300                   |
+| `nae-mongodb`       | `mongo:8.3.17`                              | MongoDB, single-node replica set `rs0`; limit 2 CPUs, 2 GB RAM          | 27017                        |
+| `nae-elasticsearch` | `elasticsearch:9.5.7`                       | Elasticsearch, single node, security off; limit 1.5 CPUs, 1.5 GB RAM     | 9200, 9300                   |
 | `nae-redis`         | `redis:8`                                   | Redis, cache and sessions                                               | 6379                         |
 | `init`              | `alpine/openssl:3.5.9`                      | One-off job: owner of `logs` and `storage`, creates JWT keys once       | none                         |
 
@@ -143,6 +143,11 @@ machine or server: Java runs inside the engine image, the databases in their own
 - The same images run the same way. Change the admin password in `docker-compose.yaml` before the first start.
 - The compose file publishes the database ports (27017, 9200, 9300, 6379) and the MCP port (3000) for local
   development. On a server, remove them or bind them to `127.0.0.1`, and put the portal behind HTTPS.
+- The browser calls the engine at the address in `API_BASE_URL` of the `frontend` service (`http://localhost:8080/api`).
+  On a server, set it to the public address of the engine.
+- The engine runs with the Spring profile `local` and MCP impersonation on, so the assistant can test roles with
+  test users. On a server, remove `spring.profiles.active` and `netgrif.engine.mcp.impersonation.enabled` from the
+  `engine` service.
 - On Linux hosts, Elasticsearch needs `vm.max_map_count` of at least 262144: `sudo sysctl -w vm.max_map_count=262144`.
 
 ### Folders and permissions

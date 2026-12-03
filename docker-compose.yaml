@@ -26,9 +26,13 @@ services:
       - netgrif-platformnet
 
   frontend:
-    image: netgrif/application-engine-frontend:7.0.3
+    image: netgrif/application-engine-frontend:7.1.1
     ports:
       - "4200:80"
+    environment:
+      AUTO_RESOLVE_BACKEND_URL: "false"
+      LOG_LEVEL: "INFO"
+      API_BASE_URL: "http://localhost:8080/api"
     healthcheck:
       test: [ "CMD", "curl", "-sf", "http://localhost:80" ]
       interval: 10s
@@ -79,7 +83,7 @@ services:
       - netgrif-platformnet
 
   engine:
-    image: netgrif/application-engine-with-mcp:7.0.3
+    image: netgrif/application-engine-with-mcp:7.1.1
     ports:
       - "8080:8080"
     environment:
@@ -107,6 +111,10 @@ services:
       spring.ai.mcp.server.type: SYNC
       spring.ai.mcp.server.protocol: streamable
       spring.ai.mcp.server.name: nae-mcp
+      # Impersonation tokens for role tests through the engine MCP. Local development only:
+      # the engine MCP mints them only with the Spring profile local (or test) and this flag.
+      spring.profiles.active: local
+      netgrif.engine.mcp.impersonation.enabled: "true"
     healthcheck:
       test: [ "CMD", "curl", "-sf", "http://localhost:8080/manage/health" ]
       interval: 10s
@@ -131,7 +139,7 @@ services:
       - netgrif-platformnet
 
   nae-mongodb:
-    image: mongo:8.0.3
+    image: mongo:8.3.17
     command: [ "--replSet", "rs0", "--bind_ip_all", "--port", "27017" ]
     hostname: 127.0.0.1
     healthcheck:
@@ -153,8 +161,7 @@ services:
       - netgrif-platformnet
 
   nae-elasticsearch:
-    #    image: elasticsearch:9.4.1
-    image: elasticsearch:8.19.15
+    image: elasticsearch:9.5.7
     healthcheck:
       test: [ "CMD", "curl", "-sf", "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=1s" ]
       interval: 10s

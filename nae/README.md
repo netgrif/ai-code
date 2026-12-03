@@ -30,14 +30,15 @@ docker compose down                   # stop and remove containers
 | `petriflow-mcp`     | `netgrif/petriflow-mcp:1.1.2`               | 3000        | Petriflow validation and docs for AI agents          |
 | `builder`           | `netgrif/application-builder:2.1.1-local`   | 4300 → 8080 | Visual editor of the files in `processes/`           |
 | `init`              | `alpine/openssl:3.5.9`                      | none        | One-off: owner of logs and storage, creates JWT keys |
-| `frontend`          | `netgrif/application-engine-frontend:7.0.3` | 4200 → 80   | Standard Netgrif frontend (single-page app)          |
-| `engine`            | `netgrif/application-engine-with-mcp:7.0.3` | 8080        | Application Engine, REST API and MCP server          |
-| `nae-mongodb`       | `mongo:8.0.3` (replica set `rs0`)           | 27017       | Database                                             |
-| `nae-elasticsearch` | `elasticsearch:8.19.15`                     | 9200, 9300  | Search index                                         |
+| `frontend`          | `netgrif/application-engine-frontend:7.1.1` | 4200 → 80   | Standard Netgrif frontend (single-page app)          |
+| `engine`            | `netgrif/application-engine-with-mcp:7.1.1` | 8080        | Application Engine, REST API and MCP server          |
+| `nae-mongodb`       | `mongo:8.3.17` (replica set `rs0`)          | 27017       | Database                                             |
+| `nae-elasticsearch` | `elasticsearch:9.5.7`                       | 9200, 9300  | Search index                                         |
 | `nae-redis`         | `redis:8`                                   | 6379        | Cache                                                |
 
 The frontend is served to your browser as a single-page app, so the browser calls the engine on
-`http://localhost:8080` directly. It is a prebuilt image: there are no frontend sources in this repository. The
+`http://localhost:8080` directly. That address is set by `API_BASE_URL` of the `frontend` service; change it when the
+engine is reached at another address. It is a prebuilt image: there are no frontend sources in this repository. The
 frontend starts after the engine is healthy. The engine starts after `init` has finished. On the first start `init`
 generates the JWT key pair in `nae/engine/certificates/`; later starts keep it as it is.
 

@@ -5,7 +5,7 @@ compatibility: Requires the petriflow-mcp MCP server 1.1.2 or newer (http://loca
 metadata:
   tested: false
   mcp-server: petriflow-mcp, engine-mcp
-  version: 0.1.0
+  version: 0.2.0
 ---
 
 # Generate Menu Import
@@ -90,6 +90,7 @@ Template and API reference: `references/menu-api.md`.
 | Open one task of a case        | `createSingleTaskViewBody(body, query, transitionId, allowedNets, headers)`                                     | Transition id must exist in the target process.                                                                                                             |
 | Create button in the case list | `view.setShowCreateCaseButton(true)`, `setCreateCaseButtonTitle(i18n(...))`, `setRequireTitleInCreation(false)` | Helpers turn it off by default.                                                                                                                             |
 | Roles                          | `body.setAllowedRoles(collectRolesForPreferenceItem([role: processId]))`, same for `setBannedRoles`             | Global role: value `GLOBAL_ROLE`. Empty allowed roles = no role restriction.                                                                                |
+| Default sort of the list       | `view.setHeadersSortModeActive(["meta-creationDate"])`, `view.setHeadersSortModeDirection("desc")`               | Since NAE 7.1.0. Headers as in `defaultHeaders`; direction `asc` or `desc`.                                                                                  |
 | Order                          | `body.setOrder(10d)`                                                                                            | A `Double`; leave gaps (10, 20, ...).                                                                                                                       |
 | Default item after login       | `body.setAutoSelect(true)`                                                                                      | One item only.                                                                                                                                              |
 | Change an existing item        | `changeMenuItem`, `moveMenuItem`, `changeMenuItemOrder`, `deleteMenuItem`                                       | Usually simpler to change the body and re-deploy.                                                                                                           |
@@ -109,11 +110,11 @@ Result: one validated menu import, the README and a report.
 
 ## References
 
-- `references/menu-api.md`: the menu part of `ActionDelegate` for NAE 7.0.3 (signatures, body classes, role map format,
+- `references/menu-api.md`: the menu part of `ActionDelegate` for NAE 7.1.1 (signatures, body classes, role map format,
   deprecated methods) and the
   process template. Read it before step 4.
 - Source of truth when the reference is not enough:
-  `../application-engine` at tag `v7.0.3`, file
+  `../application-engine` at tag `v7.1.1`, file
   `application-engine/src/main/groovy/com/netgrif/application/engine/petrinet/domain/dataset/logic/action/ActionDelegate.groovy`
   and package `com.netgrif.application.engine.objects.workflow.domain.menu` in
   `nae-object-library`. Check the version matches the NAE image in

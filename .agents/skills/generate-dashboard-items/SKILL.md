@@ -5,7 +5,7 @@ compatibility: Requires the petriflow-mcp MCP server (http://localhost:3000/mcp)
 metadata:
   tested: false
   mcp-server: petriflow-mcp, engine-mcp
-  version: 0.1.0
+  version: 0.2.0
 ---
 
 # Generate Dashboard Items
@@ -50,11 +50,12 @@ Template and API reference: `references/dashboard-api.md`.
   Never the NAE 6 package `com.netgrif.application.engine.menu.domain.dashboard`
   (the example in the engine test resources uses it).
 - `createDashboardItem(body)` returns an existing item with the same id
-  **unchanged**, so it is safe on every re-deploy. Do not call
-  `updateDashboardItem` on an existing item: in NAE 7.0.3 it fails with
-  `Dashboard item with given ID already exists` and leaves the item stuck (see
-  "Live test findings" in the reference). To change a tile, tell the user it
-  cannot be updated by an import yet.
+  **unchanged**. To change a tile on a re-deploy, find it with
+  `findDashboardItem` and call `updateDashboardItem(itemCase, body)`, as the
+  template does (works since NAE 7.1.0, tested on 7.1.1).
+- Set `setInheritIcon(false)` and `setInheritName(false)` when the tile has its
+  own icon and name; with `true` it shows those of its menu item. Leave
+  `setActive(false)`: the engine activates the tile itself.
 - The engine imports the dashboard processes only with
   `netgrif.engine.dashboard.enabled=true` (set in the starter
   `docker-compose.yaml`). Check it before the first deploy.
@@ -106,14 +107,14 @@ Template and API reference: `references/dashboard-api.md`.
 
 | Need                        | How                                                                                         | Note                                                                                             |
 |-----------------------------|---------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
-| Tile to a menu item         | `new DashboardItemBody(id, menuItem.stringId, icon, name, true)`, `setActive(true)`         | `menuItems` holds one menu item `stringId`.                                                      |
+| Tile to a menu item         | `new DashboardItemBody(id, menuItem.stringId, icon, name, true)`, `setActive(false)`        | `menuItems` holds one menu item `stringId`.                                                      |
 | Tile to an external URL     | `body.setInternal(false)`, `body.setExternalUrl("https://...")`                             | Use `setInternal`, not `setIsInternal`. See the quirk about `externalIcon` in the reference.     |
-| Name and icon from the menu | `body.setInheritName(true)`, `body.setInheritIcon(true)`                                    | Stock 7.0.3 ignores `itemIcon` and `name` anyway: the tile shows those of its menu item.         |
+| Name and icon from the menu | `body.setInheritName(true)`, `body.setInheritIcon(true)`                                    | With `false` the tile keeps `itemIcon` and `name` of the body (since 7.1.0).                     |
 | Look                        | `setIconColor`, `setFontColor`, `setFontWeight`                                             | Strings, CSS values.                                                                             |
-| Hide a tile                 | `body.setActive(false)`                                                                     | Default for a body built without `setActive(true)` is inactive.                                  |
+| Hide a tile                 | drop it from the dashboard list (see Remove a tile)                                          | `isActive` is set to true by the engine when the configuration finishes.                         |
 | New dashboard               | `createDashboardManagement(new DashboardManagementBody(id, name))`                          | Returns the existing one when the id exists.                                                     |
-| Add tiles to a dashboard    | merge existing options with `[(item.stringId): item.title]`, `updateDashboardManagement`    | Existing options: `mgmt.dataSet["dashboard_item_list"].options`. Key order is the tile order.    |
-| Change an existing tile     | not possible by import yet                                                                  | `updateDashboardItem` fails in 7.0.3 (see reference). Do not use it.                             |
+| Add tiles to a dashboard    | merge existing options with `[(item.stringId): tileName]`, `updateDashboardManagement`      | Existing options: `mgmt.dataSet["dashboard_item_list"].options`. Key order is the tile order.    |
+| Change an existing tile     | `findDashboardItem(id)`, then `updateDashboardItem(itemCase, body)`                          | Since NAE 7.1.0; the template does create-or-update.                                             |
 | Remove a tile               | drop it from the merged map and call `updateDashboardManagement`                            | The `dashboard_item` case stays; there is no delete method.                                      |
 
 ## Example
@@ -124,20 +125,21 @@ Actions: read `processes/leave/menu_import.xml` (menu item `leave_requests`) →
 `get_action` for `createDashboardItem`, `findMenuItem`,
 `updateDashboardManagement` → write
 `processes/leave/dashboard_import.xml`: find the menu item `leave_requests`,
-body `leave_requests_tile` (icon and name come from the menu item, so set
-`event_available` on its `MenuItemBody`), `setIconColor("blue")`,
-`setActive(false)` (the engine activates it), `createDashboardItem`, merge into `main_dashboard` keeping the existing tiles
-and flags → README deploy order → `validate_process` clean → deploy after
-approval → tile checked in the UI.
+body `leave_requests_tile` with its own icon and name (`setInheritIcon(false)`,
+`setInheritName(false)`), `setIconColor("blue")`, `setActive(false)` (the
+engine activates it), create it or update it when `findDashboardItem` finds
+it, merge into `main_dashboard` keeping the existing tiles and flags → README
+deploy order → `validate_process` clean → deploy after approval → tile checked
+in the UI.
 Result: one validated dashboard import, the README and a report.
 
 ## References
 
 - `references/dashboard-api.md`: the dashboard part of `ActionDelegate` for NAE
-  7.0.3 (signatures, body classes, constants, engine quirks) and the process
+  7.1.1 (signatures, body classes, constants, engine quirks) and the process
   template. Read it before step 4.
 - Source of truth when the reference is not enough:
-  `../application-engine` at tag `v7.0.3`, the dashboard methods in
+  `../application-engine` at tag `v7.1.1`, the dashboard methods in
   `application-engine/src/main/groovy/com/netgrif/application/engine/petrinet/domain/dataset/logic/action/ActionDelegate.groovy`,
   services `DashboardItemServiceImpl` and `DashboardManagementServiceImpl`, body
   classes in `nae-object-library`, package
@@ -154,14 +156,21 @@ Solution: deploy the menu import first, or create the menu item in the same acti
 
 **A re-deploy does not change the tile.**
 Cause: `createDashboardItem` returns the existing item unchanged.
-Solution: none by import in 7.0.3; `updateDashboardItem` fails (see reference).
-Say so to the user.
+Solution: find the tile and call `updateDashboardItem`, as in the template.
 
-**A re-deploy creates a duplicate tile, or the tile is stuck inactive.**
+**The tile shows the icon or name of its menu item instead of its own.**
+Cause: `inheritIcon` / `inheritName` is `true`.
+Solution: `setInheritIcon(false)`, `setInheritName(false)`.
+
+**A re-deploy creates a duplicate tile.**
 Cause: a ghost document of a deleted case in Elasticsearch hides the existing
-item from `createDashboardItem`; or `updateDashboardItem` was called and left
-the item with an assigned task.
-Solution: remove the ghost or the stuck case, never call `updateDashboardItem`.
+item from `findDashboardItem` and `createDashboardItem`.
+Solution: remove the ghost, or reset the local database.
+
+**The upload action failed, and a re-deploy says the process already exists.**
+Cause: the engine keeps the import process deployed even when its upload
+action fails.
+Solution: fix the action, validate it, re-deploy with `replaceExisting`.
 
 **Upload fails with `menu item ... not found after 5 attempts`.**
 Cause: the menu item does not exist, or it was created seconds ago and is not
@@ -182,7 +191,8 @@ Solution: use `createDashboardManagement` when the find returns null.
 **The tile is not visible.**
 Cause: the item is inactive, it is not in the dashboard management list, or the
 user cannot see its menu item (roles).
-Solution: `setActive(true)`, check the merged list, check the roles of the menu item.
+Solution: check `is_active` of the item (the engine sets it when the configuration
+finishes), the merged list, and the roles of the menu item.
 
 **Petriflow MCP does not answer.**
 Cause: the server is not running or not configured.
@@ -198,6 +208,8 @@ change; the `validate_process` result; the Stage 2 result or why it did not run.
 
 - NAE 6 package `...menu.domain.dashboard` instead of `...objects.workflow.domain.menu.dashboard`.
 - `createDashboardItem(body)` on a re-deploy and expecting an update.
+- `inheritIcon` / `inheritName` left `true` while the body sets its own icon and name.
+- `tileCase.title` (a `String`) as the value of the dashboard item list instead of the tile name (`I18nString`).
 - `updateDashboardManagement` with only the new tile, dropping the others and the toolbar flags.
 - `setIsActive` / `setIsInternal` instead of `setActive` / `setInternal`.
 - A tile created before its menu item exists, or a hard-coded menu item case id.

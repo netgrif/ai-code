@@ -99,7 +99,7 @@ and stop before module work.
 **Approval.** Anything that changes the local NAE or the machine needs user
 approval first: deploying a process, creating a case, executing a task,
 creating or deleting users, assigning roles, copying/removing a module, restarting or recreating containers. Read-only
-calls (validate, list) don't. Never delete
+calls (validate, list, get) don't. The one exception is the "Admin roles" step below. Never delete
 Docker volumes or data.
 
 **Credentials.** The `admin` password is a secret. Read it from
@@ -108,10 +108,22 @@ commits or reports. The one exception is the hand-off message to the user (see
 "Hand-off to the user"), where you give it as the login.
 
 **Test users.** Role tests use disposable users that you create (with a
-recognizable name prefix) and their impersonation tokens. Never test with
-the `admin` user or existing users. Treat tokens like the password: never write them
-into files, commits, reports or chat output. After every test scenario delete
-the test cases and users you created; deployed processes and the menu stay.
+recognizable name prefix), their generated passwords and impersonation tokens
+(see `test-process`). Never test with the `admin` user or existing users. Treat
+passwords and tokens like the `admin` password: never write them into files,
+commits, reports or chat output. After every test scenario delete the test
+cases and users you created; deployed processes and the menu stay.
+
+**Admin roles.** `admin` does not get the roles of deployed processes
+automatically. Once at the end of an implementation (after the last deploy and
+the last test scenario, not after every replacement of a process): read the
+`stringId` of the roles of every deployed process of the application with
+`list_process_roles` (it returns the local roles and the global roles the
+process declares), then read `admin` with `get_user`. If `admin` already has all of them, change
+nothing. Otherwise call `assign_role` with the union of its current roles and
+the missing ones (`assign_role` replaces the whole set). This is the one role
+assignment that needs no approval. Report whether the roles were assigned or
+left unchanged. Details: `test-process`, `references/role-scenarios.md`.
 
 **Processes.**
 
@@ -122,7 +134,7 @@ the test cases and users you created; deployed processes and the menu stay.
   `<app_name>/<process_name>` (e.g. `hello_world/hello_world`), unique across
   the whole NAE deployment. The file is `processes/<app_name>/<process_name>.xml`.
 - Use the latest Petriflow version from the Petriflow MCP unless pinned.
-- Pass `app_name` to `validate_process`; Petriflow MCP enforces
+- Pass `app_name` to `validate_process` (parameter `appId` in Petriflow MCP 1.1.2); Petriflow MCP enforces
   that the root process id is `<app_name>/<processId>`.
 - The user can edit the same files in the builder. Before you edit or deploy a
   process file, compare `git hash-object <file>` (first 8 characters) with the
@@ -166,8 +178,9 @@ named below.
 1. **Open the app:** open http://localhost:4200 in your browser.
 2. **Sign in:** user `admin`, password = the value of
    `netgrif.engine.security.auth.admin-password` in `docker-compose.yaml`, which
-   you read and write out. `admin` has every role, so you can do every step, but
-   you will not see role restrictions this way. This is the only message where
+   you read and write out. `admin` has every role of this application
+   (assigned in the "Admin roles" step), so you can do every step, but you will
+   not see role restrictions this way. This is the only message where
    you may write the password.
 3. **Try it:** steps for this application with real names: which menu item to
    open, how to start a new case, which task is first and what to fill in, and

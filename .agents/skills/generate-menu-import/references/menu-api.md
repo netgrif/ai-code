@@ -1,7 +1,7 @@
-# Menu API reference (NAE 7.0.3)
+# Menu API reference (NAE 7.1.1)
 
 Extract of the menu part of `ActionDelegate` and the body classes it uses.
-Source: `../application-engine` at tag `v7.0.3`. Line numbers point into
+Source: `../application-engine` at tag `v7.1.1`. Line numbers point into
 `application-engine/src/main/groovy/com/netgrif/application/engine/petrinet/domain/dataset/logic/action/ActionDelegate.groovy`.
 Body classes live in `nae-object-library`, package
 `com.netgrif.application.engine.objects.workflow.domain.menu`. When the NAE
@@ -20,10 +20,13 @@ against the source.
 
 ## Process template
 
-Validated with `validate_process` (Petriflow 1.0.9). `action1` creates items
-that open frontend custom views, `action2` shows a folder with a case list of
-one process for given roles.
-Replace `hello_world`, the role ids and the headers with real ones.
+Validated with `validate_process` (Petriflow 1.0.9) and deployed on NAE 7.1.1
+(2026-12-03, with the role map reduced to existing roles). `action1` creates
+items that open frontend custom views, `action2` shows a folder with a case list
+of one process for given roles, newest cases first.
+Replace `hello_world`, the role ids and the headers with real ones. A header
+`<process_id>-<field_id>` shows a value only for a field marked
+`immediate="true"` (see Indexed fields in `generate-process`).
 
 ```xml
 <document xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://petriflow.com/petriflow.schema.xsd">
@@ -67,10 +70,12 @@ Replace `hello_world`, the role ids and the headers with real ones.
                     def item = new com.netgrif.application.engine.objects.workflow.domain.menu.MenuItemBody("/hello", "hello_world_cases", i18n("Hello cases", ["sk": "Hello prípady", "en": "Hello cases"]), "emoji_people")
                     item.setOrder(10d)
                     item.setAllowedRoles(roles)
-                    def view = createDefaultViewBody(item, "processIdentifier:\"hello_world/hello_world\"", ["hello_world/hello_world"], ["meta-title", "meta-creationDate", "hello_world/hello_world-decision"])
+                    def view = createDefaultViewBody(item, "processIdentifier:\"hello_world/hello_world\"", ["hello_world/hello_world"], ["meta-title", "meta-creationDate", "hello_world/hello_world-name"])
                     view.setShowCreateCaseButton(true)
                     view.setCreateCaseButtonTitle(i18n("New case", ["sk": "Nový prípad", "en": "New case"]))
                     view.setRequireTitleInCreation(false)
+                    view.setHeadersSortModeActive(["meta-creationDate"])
+                    view.setHeadersSortModeDirection("desc")
                     item.setView(view)
                     createOrUpdateMenuItem(item)
                     ]]>
@@ -103,19 +108,19 @@ whole deployment.
 
 | Line | Signature | Behavior |
 |------|-----------|----------|
-| 2876 | `Case createOrUpdateMenuItem(MenuItemBody body)` | Upsert by identifier. Update rewrites name, icons, roles, view and flags. To change the path of an existing item use `moveMenuItem`. **Default choice.** |
-| 2346 | `Case getOrCreateMenuItem(MenuItemBody body)` | Returns the existing item unchanged, or creates it. |
-| 2921 | `Case createOrIgnoreMenuItem(MenuItemBody body)` | Same effect as `getOrCreateMenuItem`. |
-| 2342 | `Case createMenuItem(MenuItemBody body)` | Creates; throws `IllegalArgumentException` if the identifier exists. Avoid in menu imports. |
-| 2960 | `Case updateMenuItem(Case item, MenuItemBody body)` | Updates a found item. |
-| 2530 | `Case findMenuItem(String identifier)` | Item by identifier, or null. |
-| 2550 | `boolean existsMenuItem(String identifier)` | Existence check. |
-| 2539 | `Case findFolderCase(String path)` | Folder item for a path. |
-| 2490 | `void moveMenuItem(Case item, String destUri)` | Moves the item, creates missing folders. Cyclic moves throw. |
-| 2051 | `changeMenuItem item <attr> { value }` | DSL; attributes `allowedRoles`, `bannedRoles`, `uri`, `title`, `menuIcon`, `tabIcon`, `order`, `useCustomView`, `customViewSelector`. |
-| 2113, 2130 | `changeMenuItemOrder(Case item or String identifier, order)` | Sets `order`; null clears it. |
-| 2188 | `deleteMenuItem(Case item)` | Deletes the item (asynchronously). |
-| 2701 | `I18nString i18n(String value, Map<String,String> translations)` | Builds a translated name. |
+| 2901 | `Case createOrUpdateMenuItem(MenuItemBody body)` | Upsert by identifier. Update rewrites name, icons, roles, view and flags. To change the path of an existing item use `moveMenuItem`. **Default choice.** |
+| 2371 | `Case getOrCreateMenuItem(MenuItemBody body)` | Returns the existing item unchanged, or creates it. |
+| 2946 | `Case createOrIgnoreMenuItem(MenuItemBody body)` | Same effect as `getOrCreateMenuItem`. |
+| 2367 | `Case createMenuItem(MenuItemBody body)` | Creates; throws `IllegalArgumentException` if the identifier exists. Avoid in menu imports. |
+| 2985 | `Case updateMenuItem(Case item, MenuItemBody body)` | Updates a found item. |
+| 2555 | `Case findMenuItem(String identifier)` | Item by identifier, or null. |
+| 2575 | `boolean existsMenuItem(String identifier)` | Existence check. |
+| 2564 | `Case findFolderCase(String path)` | Folder item for a path. |
+| 2515 | `void moveMenuItem(Case item, String destUri)` | Moves the item, creates missing folders. Cyclic moves throw. |
+| 2076 | `changeMenuItem item <attr> { value }` | DSL; attributes `allowedRoles`, `bannedRoles`, `uri`, `title`, `menuIcon`, `tabIcon`, `order`, `useCustomView`, `customViewSelector`. |
+| 2138, 2155 | `changeMenuItemOrder(Case item or String identifier, order)` | Sets `order`; null clears it. |
+| 2213 | `deleteMenuItem(Case item)` | Deletes the item (asynchronously). |
+| 2726 | `I18nString i18n(String value, Map<String,String> translations)` | Builds a translated name. |
 
 Creating an item whose path has no folder yet creates the folder
 automatically (named after the last path segment, icon `folder`). Create
@@ -129,8 +134,8 @@ They return a `TabbedCaseViewBody` (typed as `ViewBody`); configure it, then
 
 | Line | Signature | Result |
 |------|-----------|--------|
-| 2390 | `createDefaultViewBody(MenuItemBody body, String filterQuery, List<String> filterAllowedNets = [], List<String> defaultHeaders = null, String filterType = "Case", String filterVisibility = "private", def filterMetadata = null)` | Case list filtered by `filterQuery`, chained to a task list of the opened case. |
-| 2355 | `createSingleTaskViewBody(MenuItemBody body, String filterQuery, String transitionId, List<String> filterAllowedNets = [], List<String> defaultHeaders = null, String filterType = "Case", String filterVisibility = "private", def filterMetadata = null)` | Case list chained to a single task (`transitionId`) of the opened case. |
+| 2415 | `createDefaultViewBody(MenuItemBody body, String filterQuery, List<String> filterAllowedNets = [], List<String> defaultHeaders = null, String filterType = "Case", String filterVisibility = "private", def filterMetadata = null)` | Case list filtered by `filterQuery`, chained to a task list of the opened case. |
+| 2380 | `createSingleTaskViewBody(MenuItemBody body, String filterQuery, String transitionId, List<String> filterAllowedNets = [], List<String> defaultHeaders = null, String filterType = "Case", String filterVisibility = "private", def filterMetadata = null)` | Case list chained to a single task (`transitionId`) of the opened case. |
 
 Both set `showCreateCaseButton = false`, `showMoreMenu = true`,
 `allowHeaderTableMode = true`. `defaultHeaders = null` means no default
@@ -142,11 +147,11 @@ headers; otherwise each header is `<process_id>-<field_id>` or a meta header
 
 ## Roles
 
-`Map<String, I18nString> collectRolesForPreferenceItem(Map<String, String> roles)` (line 2672)
+`Map<String, I18nString> collectRolesForPreferenceItem(Map<String, String> roles)` (line 2697)
 
 - Map `roleId → processId`, e.g. `["approver": "leave/leave_request"]`.
 - Global role: `["admin": GLOBAL_ROLE]` (`ActionDelegate.GLOBAL_ROLE`, line
-  122). Give the bare id; the method adds the `global_` prefix itself.
+  126). Give the bare id; the method adds the `global_` prefix itself.
 - Unknown global role: silently skipped.
 - Unknown process: `IllegalArgumentException`.
 - Known process without that role: `NullPointerException`.
@@ -196,10 +201,13 @@ Package `...objects.workflow.domain.menu.configurations`.
 | `viewSearchType` | `fulltext_advanced` (also `fulltext`, `hidden`) |
 | `defaultHeaders`, `useDefaultHeaders` | null, `true` |
 | `headersMode`, `headersDefaultMode`, `isHeaderModeChangeable`, `allowHeaderTableMode` | `[sort, edit, search]`, `sort`, `true`, `true` |
+| `headersSortModeActive` | null (`List<String>` of headers the list is sorted by, e.g. `["meta-creationDate"]`; written comma-separated) |
+| `headersSortModeDirection` | `desc` (`asc` or `desc`) |
 | `chainedView` | view opened from a case |
 
 `TabbedTaskViewBody`: `mergeFilters`, `viewSearchType`, `defaultHeaders`,
-`useDefaultHeaders`, `showMoreMenu`, header mode fields.
+`useDefaultHeaders`, `showMoreMenu`, header mode fields, `headersSortModeActive`,
+`headersSortModeDirection` (since 7.1.0).
 `TabbedSingleTaskViewBody`: `transitionId`.
 
 Allowed chaining (`MenuItemView`): case view → task view or single task view;
@@ -208,7 +216,7 @@ A single task view cannot be the primary view.
 
 ## Deprecated, do not use
 
-Still present in 7.0.3 but deprecated; group arguments are ignored:
+Still present in 7.1.1 but deprecated; group arguments are ignored:
 `createOrUpdateMenuItemAndFilter` (both overloads),
 `createOrIgnoreMenuItemAndFilter`, `createOrUpdateMenuItem(uri, identifier, name, icon, filter, ...)`,
 `createOrUpdateMenuItem(id, uri, type, query, ...)`,

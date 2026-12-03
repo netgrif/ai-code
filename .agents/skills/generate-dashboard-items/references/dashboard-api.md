@@ -1,7 +1,7 @@
-# Dashboard API reference (NAE 7.0.3)
+# Dashboard API reference (NAE 7.1.1)
 
 Extract of the dashboard part of `ActionDelegate` and the body classes it uses.
-Source: `../application-engine` at tag `v7.0.3`. Line numbers point into
+Source: `../application-engine` at tag `v7.1.1`. Line numbers point into
 `application-engine/src/main/groovy/com/netgrif/application/engine/petrinet/domain/dataset/logic/action/ActionDelegate.groovy`.
 Body classes live in `nae-object-library`, package
 `com.netgrif.application.engine.objects.workflow.domain.menu.dashboard`. When
@@ -20,10 +20,11 @@ against the source.
 
 ## Process template
 
-Passes `validate_process` (Petriflow 1.0.9, schema and semantic rules). The
-Groovy of `action1` is not compiled or run yet (`validate_action` was not
-available). `action1` creates or updates one tile that points to a menu item and
-lists it in the dashboard `main_dashboard`, keeping the tiles already there.
+Passes `validate_process` (Petriflow 1.0.9, schema, semantic rules and the
+static compile of the action) and was run on NAE 7.1.1 (2026-12-03): the first
+deploy creates the tile, a re-deploy updates it, `main_dashboard` keeps the
+tiles already there. `action1` creates or updates one tile that points to a
+menu item and lists it in the dashboard `main_dashboard`.
 Replace `hello_world`, the identifiers, names and icons with real ones.
 
 ```xml
@@ -56,24 +57,37 @@ Replace `hello_world`, the identifiers, names and icons with real ones.
                     // Tile that opens the menu item hello_world_cases
                     def menuItem = awaitCase({ findMenuItem("hello_world_cases") }, "menu item hello_world_cases")
 
+                    def tileName = i18n("Hello cases", ["sk": "Hello prípady", "en": "Hello cases"])
                     def tile = new com.netgrif.application.engine.objects.workflow.domain.menu.dashboard.DashboardItemBody(
-                            "hello_world_tile", menuItem.stringId, "emoji_people", i18n("Hello cases", ["sk": "Hello prípady", "en": "Hello cases"]), true)
+                            "hello_world_tile", menuItem.stringId as String, "emoji_people", tileName, true)
+                    tile.setInheritIcon(false) // keep the icon of the body, not the one of the menu item
+                    tile.setInheritName(false) // keep the name of the body
                     tile.setActive(false) // the engine sets it to true when the item is finished
                     tile.setIconColor("blue")
 
-                    // get-or-create: a re-deploy returns the existing item unchanged
-                    def tileCase = createDashboardItem(tile)
-                    // wait until the tile is searchable, so a re-deploy right after this one finds it
-                    // instead of creating a duplicate
-                    awaitCase({ findDashboardItem("hello_world_tile") }, "dashboard item hello_world_tile")
+                    // create the tile, or update it on a re-deploy (NAE 7.1.0 and newer)
+                    def tileCase = findDashboardItem("hello_world_tile")
+                    if (tileCase == null) {
+                        tileCase = createDashboardItem(tile)
+                        // wait until the tile is searchable, so a re-deploy right after this one finds it
+                        // instead of creating a duplicate
+                        awaitCase({ findDashboardItem("hello_world_tile") }, "dashboard item hello_world_tile")
+                    } else {
+                        tileCase = updateDashboardItem(tileCase, tile)
+                    }
 
                     // Dashboard: create when missing, then merge the tile into the existing ones
                     def dashboardCase = findDashboardManagement("main_dashboard")
                     if (dashboardCase == null) {
                         dashboardCase = createDashboardManagement(new com.netgrif.application.engine.objects.workflow.domain.menu.dashboard.DashboardManagementBody("main_dashboard", i18n("Main", ["sk": "Hlavná", "en": "Main"])))
                     }
-                    def items = new LinkedHashMap(dashboardCase.dataSet["dashboard_item_list"].options ?: [:])
-                    items[tileCase.stringId] = tileCase.title
+                    // keep the tiles already there; the key order is the tile order
+                    def items = new LinkedHashMap<String, com.netgrif.application.engine.objects.petrinet.domain.I18nString>()
+                    def existing = dashboardCase.dataSet["dashboard_item_list"].options
+                    if (existing != null) {
+                        items.putAll(existing as Map<String, com.netgrif.application.engine.objects.petrinet.domain.I18nString>)
+                    }
+                    items.put(tileCase.stringId as String, tileName as com.netgrif.application.engine.objects.petrinet.domain.I18nString)
 
                     def dashboard = new com.netgrif.application.engine.objects.workflow.domain.menu.dashboard.DashboardManagementBody()
                     dashboard.setDashboardItems(items)
@@ -101,7 +115,12 @@ Notes:
   the import.
 - `dashboardCase.dataSet["dashboard_item_list"].options` is the map
   `item stringId -> I18nString` of the current tiles; its key order is the
-  tile order. `tileCase.title` is the tile name as set on creation.
+  tile order. Put the tile name (`I18nString`) as the value, not
+  `tileCase.title`: that is a `String` and the case title does not change on
+  update.
+- The casts (`as String`, `as Map<...>`, `as I18nString`) are needed by the
+  static type check of `validate_action` / `validate_process`, which does not
+  know the return types of `i18n` and `createDashboardItem`.
 - `updateDashboardManagement` computes `menuItemsToDashboardItems` itself from
   the item cases; do not set it.
 - To manage several dashboards use one action per dashboard.
@@ -112,13 +131,13 @@ Notes:
 
 | Line | Signature                                                           | Behavior                                                                                                                      |
 |------|---------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------|
-| 2592 | `Case createDashboardItem(DashboardItemBody body)`                  | Get-or-create by `body.id`: returns the existing item unchanged, or creates it and sets its data. Id is sanitized.            |
-| 2600 | `Case findDashboardItem(String identifier)`                         | Item by `item_id`, or null (Elasticsearch search, so a just-created item may appear with a short delay).                      |
-| 2608 | `Case updateDashboardItem(Case itemCase, DashboardItemBody body)`   | Writes all body fields into the item. **Fails on an existing item in 7.0.3 and leaves it stuck, see live test findings. Do not use.** |
-| 2588 | `Case createDashboardManagement(DashboardManagementBody body)`      | Get-or-create by `body.id`. Fills `menuItemsToDashboardItems` from the item cases in `dashboardItems`.                        |
-| 2596 | `Case findDashboardManagement(String identifier)`                   | Dashboard by `dashboard_id`, or null.                                                                                         |
-| 2604 | `Case updateDashboardManagement(Case managementCase, DashboardManagementBody body)` | Replaces item list, item order and toolbar flags with the body values. Fills `menuItemsToDashboardItems`. |
-| 2701 | `I18nString i18n(String value, Map<String,String> translations)`    | Builds a translated name.                                                                                                     |
+| 2617 | `Case createDashboardItem(DashboardItemBody body)`                  | Get-or-create by `body.id`: returns the existing item unchanged, or creates it and sets its data. Id is sanitized.            |
+| 2625 | `Case findDashboardItem(String identifier)`                         | Item by `item_id`, or null (Elasticsearch search, so a just-created item may appear with a short delay).                      |
+| 2633 | `Case updateDashboardItem(Case itemCase, DashboardItemBody body)`   | Writes the body into an existing item, in phases so that the set events of `dashboard_item` do not overwrite icon and name. On a failure it restores the old values and cancels the task. Works since NAE 7.1.0 (NAE-2502), tested on 7.1.1. |
+| 2613 | `Case createDashboardManagement(DashboardManagementBody body)`      | Get-or-create by `body.id`. Fills `menuItemsToDashboardItems` from the item cases in `dashboardItems`.                        |
+| 2621 | `Case findDashboardManagement(String identifier)`                   | Dashboard by `dashboard_id`, or null.                                                                                         |
+| 2629 | `Case updateDashboardManagement(Case managementCase, DashboardManagementBody body)` | Replaces item list, item order and toolbar flags with the body values. Fills `menuItemsToDashboardItems`. |
+| 2726 | `I18nString i18n(String value, Map<String,String> translations)`    | Builds a translated name.                                                                                                     |
 
 Menu item methods used with tiles (`findMenuItem`, `createOrUpdateMenuItem`)
 are in `generate-menu-import/references/menu-api.md`.
@@ -145,7 +164,9 @@ names the setters of `boolean isX` fields `setInternal` and `setActive`.
 | `isActive`     | `boolean`    | `is_active`     | Shown on the dashboard.                                                    |
 
 Constructor: `DashboardItemBody(String id, String menuItems, String itemIcon, I18nString name, boolean isInternal)`.
-Other fields default to `null` / `false`, so set `setActive(true)`.
+Other fields default to `null` / `false`. Leave `isActive` `false`: the
+engine activates the item when its configuration finishes (see findings).
+`toDataSet` writes `item_id` only when `id` is set (since 7.1.0).
 
 ## DashboardManagementBody
 
@@ -179,8 +200,8 @@ not part of the application and must not be redeployed.
 
 ## Engine quirks
 
-Read from the 7.0.3 source, not yet confirmed on a running NAE. Confirm them in
-Stage 2 and update this section.
+Read from the 7.1.1 source; the first two are not confirmed on a running NAE
+yet. Confirm them in Stage 2 and update this section.
 
 - `DashboardItemBody.toDataSet` writes `externalIcon` (a `String`) into the
   `external_icon` field as `BOOLEAN`. Leave `externalIcon` unset.
@@ -189,56 +210,51 @@ Stage 2 and update this section.
   `setProfileDashboard` knowing that it also drives the language toolbar, and
   tell the user.
 - `createDashboardManagement` and `createDashboardItem` return the existing
-  case without applying the body.
+  case without applying the body (tested). Use `updateDashboardItem` /
+  `updateDashboardManagement` to change an existing one.
 
-## Live test findings (NAE 7.0.3, starter, 2026-10-28)
+## Live test findings
+
+### NAE 7.1.1, starter, 2026-12-03
+
+- The template above: first deploy creates the tile and `main_dashboard`; a
+  re-deploy (`replaceExisting`) finds the tile and updates it; a second
+  template with another tile id adds a tile and keeps the first one in
+  `items_order`.
+- **`updateDashboardItem` works** (fixed in 7.1.0, NAE-2502): an existing
+  internal tile changed icon, name and icon color, stayed active, its
+  `configuration` task was free afterwards, and a second update worked too.
+- **`itemIcon` and `name` from the body are applied** to an internal tile when
+  `setInheritIcon(false)` and `setInheritName(false)` (a tile created with
+  icon `home` kept it; 7.0.3 replaced it with the menu item's icon). External
+  tiles were not tested on 7.1.1.
+- The case title of a tile stays the name from its creation; an update does
+  not change it.
+- A failed upload action still leaves the import process deployed: fix the
+  action and re-deploy with `replaceExisting`.
+- The static type check of `validate_process` rejects
+  `new LinkedHashMap(options ?: [:])` and untyped values from `i18n` and
+  `tileCase.title`; see the casts in the template.
+
+### Still valid from NAE 7.0.3 (2026-10-28)
 
 - The engine imports `dashboard_item` and `dashboard_management` only when
-  `netgrif.engine.dashboard.enabled=true`. The starter `docker-compose.yaml`
-  does not set it, so without it `createDashboardItem` fails with
+  `netgrif.engine.dashboard.enabled=true` (set in the starter
+  `docker-compose.yaml`). Without it `createDashboardItem` fails with
   `Could not find the process for the Case from provided inputs on case creation`.
-- First deploy of the template works: item created, `main_dashboard` created
-  and updated (items, toolbar flags set).
-- **`createDashboardItem` alone is idempotent.** Deployed 3 times on a clean
-  database: still one item, existing item returned unchanged. Use it
-  as in the template.
-- **`updateDashboardItem` on an existing item does not work in the released
-  7.0.3.** Two defects, both found by test:
-  1. `DashboardItemBody.toDataSet()` always writes `item_id`, which fires the
-     `item_id` set event, and `setId(null)` writes an empty id. Unlike
-     `DashboardManagementBody`, it has no `id != null` guard.
-  2. The `item_id` set event and the `configuration_finish` pre-action in
-     `dashboard_item.xml` throw `Dashboard item with given ID already exists`
-     when an active item with that id is found in Elasticsearch, and it finds
-     the item itself (the search runs before the item is reindexed as
-     inactive after assign).
-  A failed update leaves the item with its `configuration` task assigned and
-  `is_active=false`, so later updates fail with `Not all arcs can be executed`.
-  With the stock engine do not use `updateDashboardItem` in an import.
-- **`itemIcon` and `name` from the body are ignored by the stock 7.0.3
-  engine (tested, create and update).** `DashboardItemServiceImpl` writes the
-  whole body in one `setData`, and the set events of `dashboard_item.xml`
-  run afterwards and overwrite the values: for an internal tile
-  `menu_items_list_set` forces `inherit_icon=true` and `inherit_icon_set`
-  copies the menu item's icon (the tile got `emoji_people`, never the body's
-  `star` or `home`); for an external tile (`setInternal(false)`)
-  `is_internal_set` / `external_icon_set` clear `item_icon`; `inherit_name`
-  does the same to `item_name`. With the stock engine a tile shows the icon and
-  name of its menu item: set them on the `MenuItemBody`.
 - `find*` methods search Elasticsearch, which indexes a new case about a second
   after the create. A lookup right after a create can return null, and
-  `createDashboardItem` then creates a second item with the same id (seen when
-  two deploys ran about a second apart, which left an orphan inactive case).
-  The template therefore retries lookups with `awaitCase` (5 attempts, 2 s
-  apart, then an exception) and waits for the new tile to be searchable before the
+  `createDashboardItem` then creates a second item with the same id. The
+  template therefore retries lookups with `awaitCase` (5 attempts, 2 s apart,
+  then an exception) and waits for a new tile to be searchable before the
   action ends.
-- Set `setActive(false)` also on create: `configuration_finish` sets it to true
-  itself. With `setActive(true)` the finish check can find the new item itself
-  (seen once as `already exists` on the first create).
+- Keep `setActive(false)` on create and update: `configuration_finish` sets it
+  to true itself.
 - A case deleted with `delete_case` can stay in Elasticsearch as a ghost
-  document. While a ghost with the same `item_id` exists, `createDashboardItem`
-  does not find the item and creates a duplicate on every deploy (seen: 1 to 4
-  items). Delete the ghost in Elasticsearch, or reset the database.
+  document (seen again on 7.1.1). While a ghost with the same `item_id` exists,
+  `createDashboardItem` does not find the item and creates a duplicate on every
+  deploy (seen on 7.0.3: 1 to 4 items). Delete the ghost in Elasticsearch, or
+  reset the database.
 - `delete_case` of the engine MCP needs the full case id including the
   process prefix (`<shortProcessId>-<objectId>`).
 
