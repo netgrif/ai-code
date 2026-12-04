@@ -4,7 +4,7 @@
 assistant. You describe what the business needs; the assistant generates a complete Netgrif application in
 [Petriflow](https://petriflow.org/#/) (workflow, data, forms, roles, actions and the menu), checks it and runs it.
 Login, the portal, task lists and the database are already there. If you need more, extend it with your own Java
-modules, or with your own Angular frontend through the
+modules, or with your own frontend in TypeScript and HTML through the
 [frontend starter](https://github.com/netgrif/nae-frontend-application-starter).
 
 Netgrif orchestrates the process: each step is done by a person, an existing system or an AI agent, and a person
@@ -96,9 +96,14 @@ customers, members and partners:
 
 Anything that is today a spreadsheet, an e-mail thread or a shared folder with rules nobody wrote down is a candidate.
 
-**Not a good fit:** consumer mobile apps, games, marketing websites, design-first custom UIs, real-time analytics or
-streaming data. The platform draws the screens from the model, so if the screen *is* the product, this is the wrong
-tool.
+**Customer-facing too:** eForms put the same process in front of your customers, citizens or members, in their own
+branding, with no account needed. SSE, the largest energy supplier in Central Slovakia, runs online contracting for its
+customers on Netgrif.
+
+**Your own screens:** where the screen itself matters, build your own frontend in TypeScript and HTML on the platform's
+REST API with the [frontend starter](https://github.com/netgrif/nae-frontend-application-starter).
+
+**Not what it is for:** games, marketing websites, real-time analytics or streaming data.
 
 ## What it is made of
 
