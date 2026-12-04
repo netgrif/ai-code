@@ -60,9 +60,8 @@ so and stop. Do not fake results. Suggest running `docker compose up -d` in the 
    each step. If the process isn't understood well enough to predict outcomes,
    stop and ask instead of guessing inputs. If the process has role permissions
    or user-bound fields, read `references/role-scenarios.md` first and add role
-   scenarios: every permission step then runs as a logged-in test user over the
-   REST API, because the engine MCP does not enforce role permissions (not even
-   with an impersonation token) and a token-less call is the system user.
+   scenarios: every step then runs as an impersonated test user, because a
+   token-less call is the system user and proves nothing about permissions.
 2. Call `list_processes` to see which process ids and versions are deployed.
    Present to the user, in one message: the processes to deploy, for each
    whether it is a new deploy or a replacement (the replaced id and version, and
@@ -142,7 +141,6 @@ XML.
 | Inspect case tasks               | `list_tasks_of_case`                                              | no                                                                   |
 | Role ids (`stringId`)            | `list_process_roles`, `list_global_roles`                         | no                                                                   |
 | Test users and roles             | `create_user`, `assign_role`, `get_user`, `whoami`                | yes, once per presented scenario; see `references/role-scenarios.md` |
-| Permission checks                | REST as the test user: `/api/auth/login`, `/api/task/assign/{id}` | covered by that approval; see `references/role-scenarios.md`         |
 | Roles of `admin` at the end      | `get_user`, `assign_role`                                         | no; "Admin roles" in `AGENTS.md`                                     |
 | Clean up after the scenario      | `delete_case`, `delete_user`                                      | covered by that approval; only what the scenario created             |
 
@@ -181,8 +179,9 @@ user" in `AGENTS.md`.
   builder since you read it.
 - Running a role-protected process only token-less (as system) and calling the
   permissions fine.
-- Drawing a permission conclusion from any engine MCP call, with or without an
-  impersonation token, instead of from REST calls of a logged-in user.
+- Drawing a permission conclusion from a call without an impersonation token.
+- Accepting an expected denial that does not come without checking that the
+  engine image is the current pull (see `references/role-scenarios.md`).
 - Reusing a test username after `delete_user` (its group stays, creation fails).
 - Leaving the `Import filters` / `Export filters` cases of deleted test users.
 - Reusing role ids from before a redeploy.

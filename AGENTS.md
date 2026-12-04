@@ -108,10 +108,10 @@ commits or reports. The one exception is the hand-off message to the user (see
 "Hand-off to the user"), where you give it as the login.
 
 **Test users.** Role tests use disposable users that you create (with a
-recognizable name prefix), their generated passwords and impersonation tokens
-(see `test-process`). Never test with the `admin` user or existing users. Treat
-passwords and tokens like the `admin` password: never write them into files,
-commits, reports or chat output. After every test scenario delete the test
+recognizable name prefix) and their impersonation tokens (see
+`test-process`). Never test with the `admin` user or existing users. Treat
+tokens like the `admin` password: never write them into files, commits,
+reports or chat output. After every test scenario delete the test
 cases and users you created; deployed processes and the menu stay.
 
 **Admin roles.** `admin` does not get the roles of deployed processes

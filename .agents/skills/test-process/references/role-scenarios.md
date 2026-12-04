@@ -6,39 +6,30 @@ fields) or user-bound fields, or when who may see a case matters (R6 in
 redeploy rules and report, but every step runs as the user who is supposed to do
 it. It tests the process, not the engine-mcp mechanism itself.
 
-## What the engine MCP proves and what it does not (NAE 7.1.1)
+## What the engine MCP enforces (NAE 7.1.1)
 
-Tested on the starter stack with NAE 7.1.1 and its engine MCP (2026-12-03):
+Tested on the starter stack on 2026-12-04 with
+`netgrif/application-engine-with-mcp:7.1.1` as rebuilt that day. An older pull
+of the same tag does not check permissions at all (a user without the role
+executed a task of another role); if a denial you expect does not come, run
+`docker compose pull engine` and recreate the engine.
 
-- **Identity, yes.** With an impersonation token, `whoami` returns that user.
-- **Role permissions, no.** The engine MCP does not enforce role permissions
-  for an impersonated user: a user without the role executed a task granted
-  to another role (`execute_task` succeeded), and `list_tasks_of_case` showed
-  every task to every user. Never write a permission verdict from engine MCP
-  results.
-- **Permission verdicts come from the REST API with a real login** (see
-  "Permission checks over REST"): there a missing role gives HTTP 403 on
-  assign.
+With an impersonation token the engine MCP checks the call with the engine's
+own authorization, the same as the REST API:
 
-The engine MCP still does the setup and cleanup: deploy, users, roles, cases,
-`whoami`.
-
-## Permission checks over REST
-
-1. Create every test user with `create_user` and a `password` you generate per
-   run. Treat the password like a token: never write it into files, the report
-   or chat output. Keep it only in the memory of the script that runs the
-   scenario.
-2. Log in: `GET http://localhost:8080/api/auth/login` with HTTP Basic
-   (`username:password`). The session token is in the response header
-   `X-Auth-Token`; send it as `X-Auth-Token` on every later call.
-3. Operation rights: `GET /api/task/assign/{taskId}`, then
-   `GET /api/task/finish/{taskId}`. The right role gets 200; a user without the
-   role gets **403** on assign.
-4. `GET /api/task/case/{caseId}` lists the tasks of a case. In the test it
-   listed every task to every user, so judge "may do" by assign and finish,
-   not by this list.
-5. `POST /api/auth/logout` with the token at the end.
+- `assign_task`, `execute_task` (assign, set data, finish), `finish_task`,
+  `cancel_task`, `set_data_at_task`: the user needs the task permission of one
+  of their roles (`set_data_at_task` alone was not run in the test; the module
+  checks it the same way).
+- `list_tasks_of_case` returns only the tasks the user may see; `get_task` of
+  any other task is refused.
+- `create_case` needs a role with the create permission on the process,
+  `delete_case` one with the delete permission.
+- `deploy_process` (also with `replaceExisting`) and `delete_process` need an
+  admin user.
+- A refusal is a tool error `User '<username>' is not allowed to <action> ...`.
+- `get_case` was allowed to every logged-in user for a process without
+  case-level role permissions.
 
 ## How impersonation works
 
@@ -88,9 +79,8 @@ The engine MCP still does the setup and cleanup: deploy, users, roles, cases,
    the `stringId` of its roles with `list_process_roles` and of `default` with
    `list_global_roles`.
 2. Create one test user per role to test, plus one user without roles. Check the
-   `create_user` schema for its parameters, pass a generated `password` (REST
-   checks), and give every test user a recognizable name prefix with a run
-   suffix (`mcptest_<run>_clerk`), so cleanup can tell them from real users. A
+   `create_user` schema for its parameters and give every test user a
+   recognizable name prefix with a run suffix (`mcptest_<run>_clerk`), so cleanup can tell them from real users. A
    username cannot be reused after `delete_user`: its group stays and
    `create_user` fails with `Group with identifier [...] already exists`.
 3. `assign_role` per user with the ids from step 1. Check the result with
@@ -109,12 +99,13 @@ decide an outcome, ask the user instead of guessing.
 
 Cover the ones that apply to the process:
 
-1. **View enforcement.** Over REST as a role-holder, a non-holder and an
-   unrelated user. Distinguish "empty or filtered" from "error" and report
-   which one it was.
-2. **Operation rights.** Over REST: assign and finish a task as the right role
-   (must work) and the wrong role (must fail with 403; note where in the flow
-   it is refused).
+1. **View enforcement.** `list_tasks_of_case`, `get_task` and `get_case` as a
+   role-holder, a non-holder and an unrelated user. Distinguish "empty or
+   filtered" from "error" and report which one it was.
+2. **Operation rights.** Assign, set data, finish and cancel a task as the right
+   role (must work) and the wrong role (must fail with `is not allowed to`;
+   note where in the flow it is refused). Also `execute_task` end to end as
+   both.
 3. **Role changes mid-case.** Grant a role with `assign_role`, rerun a
    previously denied action (must now work), revoke the role, rerun (must fail
    again).
@@ -129,9 +120,8 @@ Cover the ones that apply to the process:
 
 ## While running
 
-- Every permission step runs over REST as the user who is supposed to do it.
-  An engine MCP call proves identity at most; without a token it is system and
-  proves nothing.
+- Every step uses the token of the user who is supposed to do it. A step without
+  a token is system and proves nothing about permissions.
 - A divergent result is the finding. Report the exact tool output: error text,
   filtered versus empty, author and user names. Never retry and adjust until the
   result matches the expectation.
@@ -146,9 +136,11 @@ Cover the ones that apply to the process:
 1. Delete the cases you created, including cases that actions created in other
    processes, with `delete_case` and no token. A replaced process already took
    its cases with it.
-2. `create_user` also creates an `Import filters <name>` and an
-   `Export filters <name>` case for every user, and `delete_user` leaves them.
-   Delete them with `delete_case` too.
+2. `create_user` also creates an `Import filters <first> <last>` and an
+   `Export filters <first> <last>` case for every user (titled with the user's
+   first and last name), and `delete_user` leaves them. Find them in
+   Elasticsearch (`http://localhost:9200`, `processIdentifier` `import_filters`
+   / `export_filters` and that title) and delete them with `delete_case` too.
 3. Delete the test users with `delete_user`.
 4. A deleted case can stay in Elasticsearch as a ghost document (case and its
    tasks). Report any you see; they are only search results, the case is gone.
